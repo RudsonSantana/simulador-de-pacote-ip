@@ -1,5 +1,6 @@
-from funcoes.ip_valido import ip_valido 
-from funcoes.mesma_rede import mesma_rede
+from validators.ip_valido import ip_valido 
+from validators.mesma_rede import mesma_rede
+
 def verifica_topologia(rede):
     """Retorna a lista de problemas encontrados (lista vazia = rede correta)."""
     erros = []
@@ -12,12 +13,12 @@ def verifica_topologia(rede):
 
         # --- campos obrigatórios ---
         if not nome:
-            erros.append('Nome não definido')
+            erros.append(f'Nome não definido no ip: {ips[0]['ip']}')
         if not ips:
-            erros.append(f'IP não definido: {nome}')
+            erros.append(f'IP não definido na máquina: {nome}')
             ips = []                  # lista vazia para os laços abaixo não falharem
         if not rotas:
-            erros.append(f'Rotas inexistentes: {nome}')
+            erros.append(f'Rotas inexistentes no equipamento: {nome}')
             rotas = []
 
         # --- verificação de cada IP do equipamento ---

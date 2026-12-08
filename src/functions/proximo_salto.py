@@ -1,5 +1,5 @@
-from funcoes.busca_equipamento import busca_equipamento
-from funcoes.mesma_rede import mesma_rede
+from functions.busca_equipamento import busca_equipamento
+from validators.mesma_rede import mesma_rede
 
 def proximo_salto(rede, atual, destino):
     """Decide para qual IP o pacote vai a partir do IP 'atual'.
