@@ -1,5 +1,11 @@
-# Matricula1 – Nome completo do aluno 1
-# Matricula2 – Nome completo do aluno 2
+from funcoes.envia_pacote import envia_pacote
+from funcoes.ip_valido import ip_valido 
+from funcoes.mesma_rede import mesma_rede
+from funcoes.busca_equipamento import busca_equipamento
+from funcoes.verifica_topologia import verifica_topologia
+from funcoes.proximo_salto import proximo_salto
+from funcoes.leia_envio import leia_envio
+from funcoes.novo_pacote import novo_pacote
 
 # ---------------------------------------------------------------------------
 # DEFINIÇÃO DA REDE
@@ -14,8 +20,7 @@ rede = [
     {'nome': 'm1',
      'ips': [{'ip': '200.17.143.126', 'mascara': 24}],
      'rotas': [{'destino': '0.0.0.0', 'mascara': 0, 'roteador': '200.17.143.31'}]},
-    {'nome': 'm2',
-     'ips': [{'ip': '200.17.143.19', 'mascara': 24}],
+    {'nome': 'm2', 'ips': [{'ip': '200.17.143.19', 'mascara': 24}],
      'rotas': [{'destino': '0.0.0.0', 'mascara': 0, 'roteador': '200.17.143.31'}]},
     {'nome': 'm3',
      'ips': [{'ip': '200.17.143.119', 'mascara': 24}],
@@ -47,173 +52,34 @@ rede = [
 # ---------------------------------------------------------------------------
 # FUNÇÕES AUXILIARES DE ENDEREÇAMENTO
 # ---------------------------------------------------------------------------
-def ip_valido(ip):
-    """True se ip é uma string no formato a.b.c.d com cada parte de 0 a 255."""
-    partes = str(ip).split('.')       # "200.17.143.1" -> ['200','17','143','1']
-    if len(partes) != 4:              # precisa ter exatamente 4 partes
-        return False
-    for p in partes:
-        # cada parte deve ser só dígitos e não passar de 255
-        if not p.isdigit() or int(p) > 255:
-            return False
-    return True
 
 
-def mesma_rede(t1, t2):
-    """t1 e t2 são tuplas (ip, mascara). True se estão na mesma rede.
-
-    Duas máquinas estão na mesma rede quando os octetos que a máscara cobre
-    são iguais. Máscara 8 -> 1 octeto, 16 -> 2 octetos, 24 -> 3 octetos.
-    Exemplo: 200.17.143.126/24 e 200.17.143.19/24 -> True (200.17.143 igual).
-    """
-    ip1, mascara1 = t1
-    ip2, mascara2 = t2
-    if mascara1 != mascara2:          # máscaras diferentes: nunca na mesma rede
-        return False
-    n = mascara1 // 8                 # quantos octetos identificam a rede
-    return ip1.split('.')[:n] == ip2.split('.')[:n]
 
 
-def busca_equipamento(rede, ip):
-    """Procura na rede o equipamento que possui o IP; retorna None se não achar."""
-    for equip in rede:
-        for i in equip['ips']:
-            if i['ip'] == ip:
-                return equip
-    return None
+
+
+
 
 
 # ---------------------------------------------------------------------------
 # VERIFICAÇÃO DA TOPOLOGIA
 # ---------------------------------------------------------------------------
-def verifica_topologia(rede):
-    """Retorna a lista de problemas encontrados (lista vazia = rede correta)."""
-    erros = []
-    ips_vistos = []                   # IPs já encontrados, para achar duplicados
-
-    for equip in rede:
-        nome = equip.get('nome')      # .get evita erro se a chave não existir
-        ips = equip.get('ips')
-        rotas = equip.get('rotas')
-
-        # --- campos obrigatórios ---
-        if not nome:
-            erros.append('Nome não definido')
-        if not ips:
-            erros.append(f'IP não definido: {nome}')
-            ips = []                  # lista vazia para os laços abaixo não falharem
-        if not rotas:
-            erros.append(f'Rotas inexistentes: {nome}')
-            rotas = []
-
-        # --- verificação de cada IP do equipamento ---
-        for i in ips:
-            if not ip_valido(i['ip']):
-                erros.append(f'IP inválido: {nome} ({i["ip"]})')
-            elif i['ip'] in ips_vistos:
-                erros.append(f'IP duplicado: {nome} ({i["ip"]})')
-            ips_vistos.append(i['ip'])
-            if i['mascara'] not in (8, 16, 24):
-                erros.append(f'Máscara errada: {nome} ({i["mascara"]})')
-
-        # --- verificação de cada rota ---
-        for r in rotas:
-            if not ip_valido(r['roteador']):
-                erros.append(f'IP inválido: {nome} (roteador {r["roteador"]})')
-                continue              # sem IP válido não dá para comparar redes
-            # o roteador precisa estar em uma das redes do próprio equipamento
-            na_rede = False
-            for i in ips:
-                if ip_valido(i['ip']) and mesma_rede((r['roteador'], i['mascara']), (i['ip'], i['mascara'])):
-                    na_rede = True
-            if not na_rede:
-                erros.append(f'Roteador fora da rede: {nome} ({r["roteador"]})')
-
-    return erros
 
 
 # ENVIO DE PACOTES
 
-def proximo_salto(rede, atual, destino):
-    """Decide para qual IP o pacote vai a partir do IP 'atual'.
-
-    Retorna o IP do próximo salto, ou None se não houver como entregar.
-    """
-    equip = busca_equipamento(rede, atual)
-
-    # 1) O destino está em uma rede à qual o equipamento está ligado?
-    #    Então a entrega é direta, se o IP destino realmente existir.
-    for i in equip['ips']:
-        if mesma_rede((destino, i['mascara']), (i['ip'], i['mascara'])):
-            if busca_equipamento(rede, destino):
-                return destino
-            return None               # a rede existe, mas a máquina não
-
-    # 2) Caso contrário, procura uma rota que sirva para o destino
-    #    e envia o pacote ao roteador indicado nela.
-    for r in equip['rotas']:
-        if mesma_rede((destino, r['mascara']), (r['destino'], r['mascara'])):
-            return r['roteador']
-
-    return None                       # nenhuma rota encontrada
+         # nenhuma rota encontrada
 
 
-def envia_pacote(rede, pacote):
-    """Simula a entrega do pacote (IP ou ICMP), mostrando cada salto."""
-    print(f'\nEnviando {pacote["proto"]}: {pacote["origem"]} -> {pacote["destino"]}')
-
-    # a origem precisa existir na rede
-    if busca_equipamento(rede, pacote['origem']) is None:
-        print('IP de origem não existe')
-        return
-
-    atual = pacote['origem']          # "IP atual": onde o pacote está agora
-    while True:
-        # chegou ao destino: mostra o pacote e termina
-        if atual == pacote['destino']:
-            print('Entregue:', pacote)
-            return
-
-        # descobre o próximo salto; se não houver, é erro de rota
-        proximo = proximo_salto(rede, atual, pacote['destino'])
-        if proximo is None:
-            envia_icmp(rede, atual, pacote, 'Sem rota para o host')
-            return
-
-        # dá o salto: gasta 1 de TTL e mostra o caminho
-        pacote['ttl'] -= 1
-        print(f'  {atual} -> {proximo} (ttl={pacote["ttl"]})')
-        atual = proximo
-
-        # TTL zerou antes de chegar ao destino: pacote descartado
-        if pacote['ttl'] == 0 and atual != pacote['destino']:
-            envia_icmp(rede, atual, pacote, 'TTL excedido')
-            return
 
 
-def envia_icmp(rede, atual, pacote_original, mensagem):
-    """Avisa a origem do erro com um pacote ICMP, enviado de volta pela rede."""
-    print(' ', mensagem)
-    # regra: nunca gerar ICMP como resposta a um erro de outro ICMP
-    if pacote_original['proto'] == 'ICMP':
-        return
-    # o ICMP sai de onde o erro aconteceu e volta para a origem do pacote original
-    icmp = {'origem': atual, 'destino': pacote_original['origem'], 'ttl': 5,
-            'proto': 'ICMP', 'dados': mensagem + ' ' + str(pacote_original)}
-    envia_pacote(rede, icmp)          # usa as mesmas regras de envio do IP
+
+        # usa as mesmas regras de envio do IP
 
 
-def leia_envio():
-    """Pede ao usuário origem, destino e dado. Dado vazio encerra o programa."""
-    origem = input('\nIP origem: ').strip()
-    destino = input('IP destino: ').strip()
-    dado = input('Dado a transmitir (vazio para sair): ')
-    return origem, destino, dado
 
 
-def novo_pacote(origem, destino, dados):
-    """Monta um pacote IP no formato pedido, com TTL inicial 5."""
-    return {'origem': origem, 'destino': destino, 'ttl': 5, 'proto': 'IP', 'dados': dados}
+
 
 
 # PROGRAMA PRINCIPAL
